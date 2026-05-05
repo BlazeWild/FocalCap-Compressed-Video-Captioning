@@ -1,0 +1,121 @@
+# @package _global_
+
+hydra:
+  run:
+    dir: ${trainer.default_root_dir}
+  sweep:
+    dir: ${trainer.default_root_dir}
+    subdir: ${hydra.job.override_dirname}
+  job_logging:
+    version: 1
+    formatters:
+      simple:
+        format: "[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+      file:
+        class: logging.FileHandler
+        formatter: simple
+        filename: ${hydra:runtime.output_dir}/train_net.log
+        mode: a
+        encoding: utf-8
+    root:
+      level: INFO
+      handlers: [console, file]
+    disable_existing_loggers: false
+
+model:
+  use_preextracted_features: false
+  init_motion_ckpt: ""
+  lr_scratch: 1.0e-4
+  lr_lora: 2.0e-4
+  weight_decay: 0.05
+  warmup_ratio: 0.05
+  min_lr_ratio: 0.10
+  max_caption_len_train: 50
+  max_new_tokens_eval: 60
+
+  cocap_model:
+    use_lora: true
+    # 0.0 = disabled. Forces multi-block usage by zeroing one block at random
+    # during training. Confirmed via tools/probe_attribution.py at epoch 5 that
+    # GPT-2 was reading 88% of visual attention from CLS — so this is on at
+    # 0.20 to push it toward Action+Patch.
+    block_dropout_p: 0.20
+    # Compute caption→visual attention attribution every N train forwards.
+    # 0 disables. 200 ≈ once every ~7s; negligible cost, huge diagnostic value.
+    attn_probe_every: 200
+    motion_encoder:
+      embed_dim: 384
+      num_layers: 4
+      num_residual_queries: 4
+      use_residual_stream: true
+
+  loss:
+    _target_: cocap.modeling.loss.Phase2CaptionLoss
+    label_smoothing: 0.1
+    ignore_index: -100
+
+trainer:
+  accelerator: "gpu"
+  devices: 1
+  strategy: "auto"
+  max_epochs: 20
+  accumulate_grad_batches: 2
+  gradient_clip_val: 1.0
+  log_every_n_steps: 10
+  num_sanity_val_steps: 0
+  precision: "bf16-mixed"
+
+  logger:
+    - _target_: pytorch_lightning.loggers.tensorboard.TensorBoardLogger
+      save_dir: ${trainer.default_root_dir}
+      name: "tensorboard"
+    - _target_: pytorch_lightning.loggers.csv_logs.CSVLogger
+      save_dir: ${trainer.default_root_dir}
+      name: "csv_logs"
+
+  callbacks:
+    - _target_: pytorch_lightning.callbacks.LearningRateMonitor
+      logging_interval: "step"
+    - _target_: pytorch_lightning.callbacks.ModelCheckpoint
+      save_top_k: 1
+      monitor: "val_CIDEr"
+      mode: "max"
+      dirpath: "${trainer.default_root_dir}/checkpoints/best"
+      filename: "best-cider-epoch{epoch:03d}-step{step}"
+      auto_insert_metric_name: false
+      save_last: true
+    - _target_: pytorch_lightning.callbacks.ModelCheckpoint
+      save_top_k: -1
+      monitor: null
+      every_n_epochs: 1
+      dirpath: "${trainer.default_root_dir}/checkpoints/latest"
+      filename: "latest-epoch{epoch:03d}-step{step}"
+      auto_insert_metric_name: false
+      save_on_train_epoch_end: true
+
+train_dataloader:
+  dataset:
+    split: "train"
+  num_workers: 8
+  batch_size: 4
+  prefetch_factor: 2
+  persistent_workers: true
+  shuffle: true
+  pin_memory: true
+  multiprocessing_context: null
+
+val_dataloader:
+  dataset:
+    split: "val"
+  num_workers: 4
+  batch_size: 4
+  prefetch_factor: 2
+  persistent_workers: true
+  shuffle: false
+  pin_memory: true
+  multiprocessing_context: null
