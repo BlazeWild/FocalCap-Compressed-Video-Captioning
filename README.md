@@ -8,7 +8,7 @@
 
 ## Introduction
 
-FocalCap extends the end-to-end video captioning method based on compressed domain information from the encoded H.264 videos. This approach aims to accurately generate captions for compressed videos in a fast and efficient manner, with a new 2-phase training procedure (Distilled Motion MAE).
+FocalCap extends the end-to-end video captioning method based on compressed domain information from the encoded H.264 videos. This approach aims to accurately generate captions for compressed videos in a fast and efficient manner. The key extensions include a new 2-phase training procedure (Distilled Motion MAE) for pretraining, and the integration of an AGDTR module to include selective patches that enrich the caption generation.
 
 ![Framework](./assets/FocalCap-noaudio.png)
 
