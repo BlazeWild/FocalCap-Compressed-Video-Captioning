@@ -17,7 +17,6 @@ timm==1.0.15
 opencv-python==4.10.0.84
 flow_vis==0.1
 h5py==3.13.0
-av==14.4.0; platform_system != "Windows"
 tensorboard==2.19.0
 terminaltables==3.1.10
 fvcore==0.1.5.post20221221
